@@ -15,10 +15,15 @@ router.register(r'horarios', HorarioDisponibleViewSet)
 router.register(r'servicios', ServicioViewSet)
 router.register(r'combos', ComboViewSet)
 router.register(r'combo-servicios', ComboServicioViewSet)
-router.register(r'reservas', ReservaViewSet)
+
+# --- AQUÍ ESTÁ LA CORRECCIÓN ---
+# Agregamos basename='...' para que funcione con las nuevas vistas seguras
+router.register(r'reservas', ReservaViewSet, basename='reserva')
+router.register(r'pagos', PagoViewSet, basename='pago')
+router.register(r'cancelaciones', CancelacionViewSet, basename='cancelacion')
+# -------------------------------
+
 router.register(r'detalles-reserva', DetalleReservaViewSet)
-router.register(r'pagos', PagoViewSet)
-router.register(r'cancelaciones', CancelacionViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+from datetime import timedelta # <-- IMPORTADO PARA LA DURACIÓN DEL TOKEN
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -41,12 +42,13 @@ INSTALLED_APPS = [
     'corsheaders', 
     # --- FIN CONFIGURACIÓN CORS ---
     'rest_framework',
+    'rest_framework_simplejwt', # <-- AÑADIDO PARA JWT
     'fiesta',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    # --- CONFIGURACIÓN CORS  ---
+    # --- CONFIGURACIÓN CORS ---
     'corsheaders.middleware.CorsMiddleware', 
     # --- FIN CONFIGURACIÓN CORS ---
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -85,7 +87,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'sandia', 
         'USER': 'postgres', 
-        'PASSWORD':'cecia', 
+        'PASSWORD':'260917',
         'HOST': 'localhost', 
         'PORT': '5432', 
     }
@@ -135,6 +137,27 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # --- AJUSTES ADICIONALES PARA CONEXIÓN DE FRONTEND (CORS) ---
-# Esto es necesario para permitir que tu frontend (HTML/JS) se conecte a tu API de Django
 CORS_ALLOW_ALL_ORIGINS = True 
-# En desarrollo, esto permite peticiones desde cualquier origen (e.g., Live Server)
+
+
+# --- CONFIGURACIÓN DE AUTENTICACIÓN PERSONALIZADA ---
+
+# 1. Define tu modelo de usuario personalizado
+AUTH_USER_MODEL = 'fiesta.RegistroUsuario'
+
+# 2. Configura DRF para usar JWT y proteger todas las rutas por defecto
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        # Requiere que el usuario esté autenticado para CUALQUIER endpoint de la API
+        'rest_framework.permissions.IsAuthenticated',
+    )
+}
+
+# 3. Configuración de la duración de los tokens (Opcional)
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60), # Token de acceso dura 1 hora
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),    # Token de refresco dura 1 día
+}

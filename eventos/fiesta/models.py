@@ -1,16 +1,61 @@
 from django.db import models
+# --- 1. IMPORTS DE AUTH AÑADIDOS ---
+from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 
+# --- 2. MANAGER PERSONALIZADO (CORREGIDO) ---
+class RegistroUsuarioManager(BaseUserManager):
+    """Manager para nuestro modelo de usuario personalizado."""
+    
+    # --- CORRECCIÓN: 'contrasena' renombrado a 'password' ---
+    def create_user(self, email, nombre, password=None, **extra_fields):
+        """Crea y guarda un usuario regular."""
+        if not email:
+            raise ValueError('El email es obligatorio')
+        
+        email = self.normalize_email(email)
+        user = self.model(email=email, nombre=nombre, **extra_fields)
+        
+        # set_password se encarga de hashear (encriptar) la contraseña
+        user.set_password(password) # <-- CORREGIDO
+        user.save(using=self._db)
+        return user
 
-class RegistroUsuario(models.Model):
-    """Corresponde a la tabla registro_usuario."""
+    # --- CORRECCIÓN: 'contrasena' renombrado a 'password' ---
+    def create_superuser(self, email, nombre, password, **extra_fields):
+        """Crea y guarda un superusuario."""
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError('Superusuario debe tener is_staff=True.')
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError('Superusuario debe tener is_superuser=True.')
+            
+        # Reutilizamos create_user para el superusuario
+        return self.create_user(email, nombre, password, **extra_fields) # <-- CORREGIDO
+
+# --- 3. MODELO RegistroUsuario (Sin cambios) ---
+class RegistroUsuario(AbstractBaseUser, PermissionsMixin):
+    """
+    Corresponde a la tabla registro_usuario.
+    Ahora hereda de AbstractBaseUser y PermissionsMixin para ser
+    el modelo de autenticación oficial de Django.
+    """
+    email = models.EmailField(unique=True) # Este será el campo de login
     nombre = models.CharField(max_length=100)
     apellido = models.CharField(max_length=100)
     telefono = models.CharField(max_length=15, unique=True)
-    email = models.EmailField(unique=True)
-    contrasena = models.CharField(max_length=128)
-    fecha_registro = models.DateTimeField(auto_now_add=True)
-    activo = models.BooleanField(default=True)
     
+    fecha_registro = models.DateTimeField(auto_now_add=True)
+    
+    activo = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)
+
+    objects = RegistroUsuarioManager()
+
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['nombre', 'apellido', 'telefono'] 
+
     class Meta:
         verbose_name = "Registro de Usuario"
         verbose_name_plural = "Registros de Usuarios"
@@ -19,6 +64,11 @@ class RegistroUsuario(models.Model):
     def __str__(self):
         return f"{self.nombre} {self.apellido} ({self.email})"
 
+    @property
+    def is_active(self):
+        return self.activo
+
+# --- EL RESTO DE TUS MODELOS (Sin cambios) ---
 
 class Categoria(models.Model):
     nombre = models.CharField(max_length=100)
@@ -135,7 +185,21 @@ class Reserva(models.Model):
     descuento = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     impuestos = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     total = models.DecimalField(max_digits=10, decimal_places=2)
-    estado = models.CharField(max_length=50, default='PENDIENTE')
+    
+    ESTADO_PENDIENTE = 'PENDIENTE'
+    ESTADO_CONFIRMADA = 'CONFIRMADA'
+    ESTADO_CANCELADA = 'CANCELADA'
+    ESTADO_CHOICES = [
+        (ESTADO_PENDIENTE, 'Pendiente'),
+        (ESTADO_CONFIRMADA, 'Confirmada'),
+        (ESTADO_CANCELADA, 'Cancelada'),
+    ]
+    estado = models.CharField(
+        max_length=50,
+        choices=ESTADO_CHOICES,
+        default=ESTADO_PENDIENTE
+    )
+    
     fecha_reserva = models.DateTimeField(auto_now_add=True)
     fecha_confirmacion = models.DateTimeField(null=True, blank=True)
 
@@ -173,9 +237,37 @@ class DetalleReserva(models.Model):
 
 class Pago(models.Model):
     reserva = models.OneToOneField(Reserva, on_delete=models.PROTECT, related_name='pago')
-    metodo_pago = models.CharField(max_length=50)
+    
+    METODO_TARJETA = 'Tarjeta'
+    METODO_EFECTIVO = 'Efectivo'
+    METODO_TRANSFERENCIA = 'Transferencia'
+    METODO_PAGO_CHOICES = [
+        (METODO_TARJETA, 'Tarjeta'),
+        (METODO_EFECTIVO, 'Efectivo'),
+        (METODO_TRANSFERENCIA, 'Transferencia'),
+    ]
+    
+    ESTADO_PAGO_PENDIENTE = 'PENDIENTE'
+    ESTADO_PAGO_COMPLETADO = 'COMPLETADO'
+    ESTADO_PAGO_RECHAZADO = 'RECHAZADO'
+    ESTADO_PAGO_CHOICES = [
+        (ESTADO_PAGO_PENDIENTE, 'Pendiente'),
+        (ESTADO_PAGO_COMPLETADO, 'Completado'),
+        (ESTADO_PAGO_RECHAZADO, 'Rechazado'),
+    ]
+
+    metodo_pago = models.CharField(
+        max_length=50,
+        choices=METODO_PAGO_CHOICES,
+        default=METODO_TARJETA
+    )
     monto = models.DecimalField(max_digits=10, decimal_places=2)
-    estado_pago = models.CharField(max_length=50, default='PENDIENTE')
+    estado_pago = models.CharField(
+        max_length=50,
+        choices=ESTADO_PAGO_CHOICES,
+        default=ESTADO_PAGO_PENDIENTE
+    )
+    
     fecha_pago = models.DateTimeField(auto_now_add=True)
     comprobante = models.URLField(blank=True, null=True)
     notas = models.TextField(blank=True, null=True)
